@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treasure Hunt</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; background: #fff7ee; color: #222; }
+  header { background: #f26b21; color: #fff; padding: 14px; text-align: center; font-size: 20px; font-weight: bold; }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 14px; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.1); }
+  .opt { display: block; width: 100%; text-align: left; padding: 12px; margin: 8px 0; border: 2px solid #ddd; border-radius: 10px; background: #fff; font-size: 16px; }
+  .opt.wrong { border-color: #d33; background: #fde8e8; }
+  .opt.right { border-color: #1a9a6b; background: #e3f7ee; }
+  button.main { background: #0f8a7c; color: #fff; border: 0; padding: 12px 18px; border-radius: 10px; font-size: 16px; }
+  #map { position: relative; width: 100%; height: 260px; background: #e9f3ea; border: 2px solid #9bb89d; border-radius: 12px; }
+  .stall { position: absolute; width: 54px; height: 54px; border-radius: 10px; color: #fff; font-weight: bold; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .done { background: #1a9a6b; }
+  .next { background: #f26b21; animation: pulse 1s infinite; }
+  .locked { background: #999; }
+  @keyframes pulse { 50% { transform: scale(1.12); } }
+  .legend { font-size: 13px; margin-top: 8px; }
+  .code { font-size: 28px; letter-spacing: 3px; text-align: center; font-weight: bold; color: #0f8a7c; }
+  .tools { font-size: 13px; text-align: center; }
+  .tools a { margin: 0 6px; }
+</style>
+</head>
+<body>
+<header>Treasure Hunt</header>
+<div class="wrap">
+  <div class="card"><div id="status"></div></div>
+  <div class="card"><div id="map"></div>
+    <div class="legend">Green: done. Orange: go here next. Grey: locked.</div></div>
+  <div class="card" id="quiz"></div>
+  <div class="tools">Test tools: <a href="#" id="reset">Reset</a> <span id="jump"></span></div>
+</div>
+
+<script>
+// Order of stops. S0 is the main booth where the hunt begins.
+const STOPS = [
+  { id: "S0", name: "Main Booth", x: 8,  y: 70,
+    q: "What is the theme of today's event?",
+    o: ["Innovation", "Sustainability", "Community", "Wellbeing"], a: 0 },
+  { id: "S1", name: "Stop 1", x: 38, y: 12,
+    q: "Which planet is known as the Red Planet?",
+    o: ["Venus", "Mars", "Jupiter", "Saturn"], a: 1 },
+  { id: "S2", name: "Stop 2", x: 70, y: 40,
+    q: "How many colours are in a rainbow?",
+    o: ["Five", "Six", "Seven", "Eight"], a: 2 },
+  { id: "S3", name: "Stop 3", x: 45, y: 62,
+    q: "Which animal is the largest on Earth?",
+    o: ["Elephant", "Blue whale", "Giraffe", "Shark"], a: 1 },
+  { id: "S4", name: "Stop 4", x: 78, y: 8,
+    q: "What do plants need to make food?",
+    o: ["Sunlight", "Plastic", "Sand", "Smoke"], a: 0 }
+];
+
+const KEY = "treasureHuntProgress";
+let progress = JSON.parse(localStorage.getItem(KEY) || "{}");
+if (!progress.done) progress.done = [];
+if (!progress.gift) progress.gift = "GIFT-" + Math.random().toString(36).slice(2, 7).toUpperCase();
+localStorage.setItem(KEY, JSON.stringify(progress));
+
+function save() { localStorage.setItem(KEY, JSON.stringify(progress)); }
+function nextIndex() { return STOPS.findIndex(s => !progress.done.includes(s.id)); }
+
+function drawMap() {
+  const map = document.getElementById("map");
+  const n = nextIndex();
+  map.innerHTML = "";
+  STOPS.forEach((s, i) => {
+    const d = document.createElement("div");
+    d.className = "stall " + (progress.done.includes(s.id) ? "done" : (i === n ? "next" : "locked"));
+    d.style.left = s.x + "%"; d.style.top = s.y + "%";
+    d.textContent = s.id;
+    map.appendChild(d);
+  });
+}
+
+function showQuestion(stopId) {
+  const quiz = document.getElementById("quiz");
+  const n = nextIndex();
+  if (n === -1) { showGift(); return; }
+  const expected = STOPS[n];
+  if (stopId && stopId !== expected.id) {
+    quiz.innerHTML = "<b>Not this one yet.</b><p>Please finish the glowing stop first: " + expected.id + " (" + expected.name + ").</p>";
+    return;
+  }
+  quiz.innerHTML = "<b>Question " + (n + 1) + " of " + STOPS.length + "</b><p>" + expected.q + "</p>";
+  expected.o.forEach((text, i) => {
+    const b = document.createElement("button");
+    b.className = "opt"; b.textContent = String.fromCharCode(65 + i) + ". " + text;
+    b.onclick = () => {
+      if (i === expected.a) {
+        b.classList.add("right");
+        progress.done.push(expected.id); save();
+        setTimeout(afterCorrect, 500);
+      } else {
+        b.classList.add("wrong");
+        b.textContent += "  (try again)";
+      }
+    };
+    quiz.appendChild(b);
+  });
+}
+
+function afterCorrect() {
+  drawMap(); updateStatus();
+  const n = nextIndex();
+  const quiz = document.getElementById("quiz");
+  if (n === -1) { showGift(); return; }
+  quiz.innerHTML = "<b>Correct answer!</b><p>You unlocked the next location: " + STOPS[n].id + " (" + STOPS[n].name + "). Check the map, go there and scan the QR code.</p>" +
+    "<button class='main' id='go'>Simulate scan of " + STOPS[n].id + "</button>";
+  document.getElementById("go").onclick = () => showQuestion(STOPS[n].id);
+}
+
+function showGift() {
+  document.getElementById("quiz").innerHTML = "<b>You did it!</b><p>Show this code at the main booth to collect your gift:</p><div class='code'>" + progress.gift + "</div>";
+}
+
+function updateStatus() {
+  document.getElementById("status").textContent = "Completed " + progress.done.length + " of " + STOPS.length;
+}
+
+// Test tools
+document.getElementById("reset").onclick = (e) => { e.preventDefault(); localStorage.removeItem(KEY); location.search = ""; };
+const jump = document.getElementById("jump");
+STOPS.forEach(s => { const a = document.createElement("a"); a.href = "?stall=" + s.id; a.textContent = s.id; jump.appendChild(a); });
+
+// Start
+const stallFromUrl = new URLSearchParams(location.search).get("stall");
+drawMap(); updateStatus(); showQuestion(stallFromUrl);
+</script>
+</body>
+</html>
