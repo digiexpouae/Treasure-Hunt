@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import FloorMap from "./FloorMap";
+import Scanner from "./Scanner";
 import { GIFT_BOOTH, STOPS } from "./stops";
 import { completeStop, getActivePlayer, markCollected, signOut, startPlayer } from "./storage";
 
@@ -23,6 +24,12 @@ export default function Game({ code }) {
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
   }, []);
+
+  function openStall(stallCode) {
+    // Update the link too, so a refresh keeps the question open.
+    window.history.replaceState(null, "", `/s/${stallCode}`);
+    setScanned(stallCode);
+  }
 
   function changePlayer() {
     signOut();
@@ -70,7 +77,7 @@ export default function Game({ code }) {
         done={player.done}
         next={next}
         wrongStall={scannedStop && !player.done.includes(scannedStop.id) ? scannedStop : null}
-        onSimulateScan={() => setScanned(next.code)}
+        onScan={openStall}
       />
     );
   }
@@ -198,7 +205,8 @@ function QuestionScreen({ stop, number, onCorrect }) {
   );
 }
 
-function LocationScreen({ done, next, wrongStall, onSimulateScan }) {
+function LocationScreen({ done, next, wrongStall, onScan }) {
+  const [scanning, setScanning] = useState(false);
   const from = wrongStall || STOPS.find((s) => s.id === done[done.length - 1]);
   return (
     <section className="screen">
@@ -206,9 +214,15 @@ function LocationScreen({ done, next, wrongStall, onSimulateScan }) {
       {!wrongStall && done.length > 0 && <p className="step">{done.length} of {STOPS.length} complete</p>}
       <h1>Go to {next.name}</h1>
       <FloorMap done={done} from={from} to={next} />
-      <p>Follow the route to {next.name}, then scan its QR code with your phone camera.</p>
+      <p>Follow the route to {next.name}, then scan the QR code there.</p>
+      <button className="primary" onClick={() => setScanning(true)}>
+        Scan QR code
+      </button>
+      {scanning && (
+        <Scanner target={next} onFound={onScan} onClose={() => setScanning(false)} />
+      )}
       {isDev && (
-        <button className="dev" onClick={onSimulateScan}>
+        <button className="dev" onClick={() => onScan(next.code)}>
           Dev only: simulate scanning {next.name}
         </button>
       )}
